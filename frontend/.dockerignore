@@ -1,0 +1,12 @@
+# Installed and built inside the image
+node_modules/
+dist/
+
+# Logs and local files
+*.log
+.vscode/
+.idea/
+
+# Never send secrets to the build context
+.env
+.env.*
