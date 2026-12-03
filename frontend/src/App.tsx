@@ -6,6 +6,8 @@ import { CatalogPage } from './pages/CatalogPage'
 import { LoginPage } from './pages/LoginPage'
 import { MyCardsPage } from './pages/MyCardsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { PrivacyPage } from './pages/PrivacyPage'
+import { AccountDeletedPage } from './pages/AccountDeletedPage'
 import { RedeemPage } from './pages/RedeemPage'
 import { RegisterPage } from './pages/RegisterPage'
 import './App.css'
@@ -36,6 +38,15 @@ function App() {
                 </RequireAuth>
               }
             />
+            <Route
+              path="/my-data"
+              element={
+                <RequireAuth>
+                  <PrivacyPage />
+                </RequireAuth>
+              }
+            />
+            <Route path="/account-deleted" element={<AccountDeletedPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </main>
