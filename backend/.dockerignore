@@ -1,0 +1,14 @@
+# Build output: the image compiles everything itself
+target/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Manual test requests (test accounts, not needed in the image)
+requests/
+
+# Never send secrets or local configuration to the build context
+.env
+*.pem
