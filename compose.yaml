@@ -7,9 +7,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
+      # Development only: lets ./mvnw spring-boot:run reach the database
       - "127.0.0.1:${POSTGRES_PORT}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    networks:
+      - internal
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -23,12 +26,90 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
     command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
     ports:
+      # Development only: lets ./mvnw spring-boot:run reach Redis
       - "127.0.0.1:${REDIS_PORT}:6379"
+    networks:
+      - internal
     healthcheck:
       test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 5
+
+  backend:
+    build: ./backend
+    image: giftshop-backend:local
+    container_name: giftshop-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # Inside the Compose networks, services are reached by name on their own port
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # The real JWT keys, mounted as secrets (tokens survive a restart)
+      JWT_PRIVATE_KEY_LOCATION: file:/run/secrets/jwt-private-key
+      JWT_PUBLIC_KEY_LOCATION: file:/run/secrets/jwt-public-key
+      # Trust X-Forwarded-For from nginx (private network addresses only), so the
+      # login rate limiter counts attempts per client, not for the whole site
+      SERVER_FORWARDHEADERSSTRATEGY: native
+    secrets:
+      - jwt-private-key
+      - jwt-public-key
+    # The only service on both networks: reachable by nginx, reaches the data stores
+    networks:
+      - edge
+      - internal
+    # No ports: the backend is only reachable through nginx
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: giftshop-frontend:local
+    container_name: giftshop-frontend
+    depends_on:
+      - backend
+    ports:
+      # The single entry point of the application
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+    # Only the edge network: nginx cannot reach PostgreSQL or Redis
+    networks:
+      - edge
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  # nginx <-> backend
+  edge:
+  # backend <-> PostgreSQL and Redis
+  # (internal: true, which also cuts Internet access, comes with the deployment:
+  # it is incompatible with the development ports published above)
+  internal:
+
+secrets:
+  jwt-private-key:
+    file: ./secrets/jwt-private.pem
+  jwt-public-key:
+    file: ./secrets/jwt-public.pem
 
 volumes:
   postgres-data:
