@@ -30,7 +30,12 @@ class GiftCardCacheIntegrationTest {
         assertThat(cacheManager).isInstanceOf(RedisCacheManager.class);
 
         Cache cache = cacheManager.getCache("giftCards");
-        cache.invalidate();
+
+        // Remove only the catalog entry, immediately. Do not use clear() (nor invalidate(),
+        // which may delegate to it): the Cache contract allows clearing asynchronously, and
+        // a late clean-up could delete the entry cached below, making this test flaky.
+        cache.evictIfPresent(SimpleKey.EMPTY);
+        assertThat(cache.get(SimpleKey.EMPTY)).isNull();
 
         List<GiftCard> fromDatabase = giftCardService.getAll();
 
