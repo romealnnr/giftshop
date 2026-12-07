@@ -5,7 +5,10 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # A path, not the password: the entrypoint reads the file (first start only)
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    secrets:
+      - postgres-password
     ports:
       # Development only: lets ./mvnw spring-boot:run reach the database
       - "127.0.0.1:${POSTGRES_PORT}:5432"
@@ -22,16 +25,29 @@ services:
   redis:
     image: redis:7.4-alpine
     container_name: giftshop-redis
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    secrets:
+      - redis-password
+    # The password goes into a config file in memory (root only), never into the
+    # process arguments, which anyone in the container could read with ps
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        printf 'requirepass %s\n' "$$(cat /run/secrets/redis-password)" > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf
+    tmpfs:
+      - /tmp
     ports:
       # Development only: lets ./mvnw spring-boot:run reach Redis
       - "127.0.0.1:${REDIS_PORT}:6379"
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      # REDISCLI_AUTH instead of -a: the password stays out of the arguments too
+      test:
+        - CMD-SHELL
+        - REDISCLI_AUTH="$$(cat /run/secrets/redis-password)" redis-cli ping | grep -q PONG
       interval: 5s
       timeout: 5s
       retries: 5
@@ -49,10 +65,8 @@ services:
       # Inside the Compose networks, services are reached by name on their own port
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: "6379"
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
       # The real JWT keys, mounted as secrets (tokens survive a restart)
       JWT_PRIVATE_KEY_LOCATION: file:/run/secrets/jwt-private-key
       JWT_PUBLIC_KEY_LOCATION: file:/run/secrets/jwt-public-key
@@ -62,6 +76,11 @@ services:
     secrets:
       - jwt-private-key
       - jwt-public-key
+      # Read by Spring Boot as properties (configtree): the file name is the property name
+      - source: postgres-password
+        target: /run/secrets/spring/spring.datasource.password
+      - source: redis-password
+        target: /run/secrets/spring/spring.data.redis.password
     # The only service on both networks: reachable by nginx, reaches the data stores
     networks:
       - edge
@@ -110,6 +129,11 @@ secrets:
     file: ./secrets/jwt-private.pem
   jwt-public-key:
     file: ./secrets/jwt-public.pem
+  # Generated from .env by scripts/sync-secrets.sh
+  postgres-password:
+    file: ./secrets/postgres-password
+  redis-password:
+    file: ./secrets/redis-password
 
 volumes:
   postgres-data:
