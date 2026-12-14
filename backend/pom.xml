@@ -117,6 +117,13 @@
     		<groupId>org.springframework.boot</groupId>
     		<artifactId>spring-boot-starter-cache</artifactId>
 		</dependency>
+
+				<!-- Stripe API client (pins the Stripe API version it was built for) -->
+		<dependency>
+			<groupId>com.stripe</groupId>
+			<artifactId>stripe-java</artifactId>
+			<version>33.3.0</version>
+		</dependency>
 	</dependencies>
 
 	<build>
