@@ -81,6 +81,10 @@ services:
         target: /run/secrets/spring/spring.datasource.password
       - source: redis-password
         target: /run/secrets/spring/spring.data.redis.password
+      - source: stripe-secret-key
+        target: /run/secrets/spring/stripe.secret-key
+      - source: stripe-webhook-secret
+        target: /run/secrets/spring/stripe.webhook-secret
     # The only service on both networks: reachable by nginx, reaches the data stores
     networks:
       - edge
@@ -134,6 +138,10 @@ secrets:
     file: ./secrets/postgres-password
   redis-password:
     file: ./secrets/redis-password
+  stripe-secret-key:
+    file: ./secrets/stripe-secret-key
+  stripe-webhook-secret:
+    file: ./secrets/stripe-webhook-secret
 
 volumes:
   postgres-data:

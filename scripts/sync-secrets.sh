@@ -12,7 +12,8 @@ read_env() {
 }
 
 umask 077
-for pair in "POSTGRES_PASSWORD:postgres-password" "REDIS_PASSWORD:redis-password"; do
+for pair in "POSTGRES_PASSWORD:postgres-password" "REDIS_PASSWORD:redis-password" \
+            "STRIPE_SECRET_KEY:stripe-secret-key" "STRIPE_WEBHOOK_SECRET:stripe-webhook-secret"; do
   variable="${pair%%:*}"
   file="secrets/${pair#*:}"
 
