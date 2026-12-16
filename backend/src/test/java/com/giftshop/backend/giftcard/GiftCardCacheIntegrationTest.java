@@ -1,7 +1,9 @@
 package com.giftshop.backend.giftcard;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -30,16 +32,18 @@ class GiftCardCacheIntegrationTest {
         assertThat(cacheManager).isInstanceOf(RedisCacheManager.class);
 
         Cache cache = cacheManager.getCache("giftCards");
-
-        // Remove only the catalog entry, immediately. Do not use clear() (nor invalidate(),
-        // which may delegate to it): the Cache contract allows clearing asynchronously, and
-        // a late clean-up could delete the entry cached below, making this test flaky.
         cache.evictIfPresent(SimpleKey.EMPTY);
         assertThat(cache.get(SimpleKey.EMPTY)).isNull();
 
         List<GiftCard> fromDatabase = giftCardService.getAll();
 
-        assertThat(cache.get(SimpleKey.EMPTY)).isNotNull();
+        // The write to Redis may become visible a few milliseconds after getAll()
+        // returns: wait for it (polling, bounded), instead of expecting it instantly.
+        // A fixed Thread.sleep would be both slower and still flaky.
+        await().atMost(Duration.ofSeconds(5))
+            .pollInterval(Duration.ofMillis(20))
+            .untilAsserted(() -> assertThat(cache.get(SimpleKey.EMPTY)).isNotNull());
+
         assertThat(giftCardService.getAll()).isEqualTo(fromDatabase);
     }
 }

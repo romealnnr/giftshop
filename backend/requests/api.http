@@ -1,61 +1,150 @@
-# Local requests for the Giftshop API (VS Code extension: REST Client).
-# Test accounts only: never put real credentials in this file.
+# =====================================================================
+# Giftshop API: manual tests with the VS Code REST Client extension.
+#
+# TEST ACCOUNTS ONLY: never put real credentials in this file.
+# Run the requests in order, top to bottom: later requests reuse the
+# responses of earlier ones (access token, order id, gift code).
+# =====================================================================
 
 @baseUrl = http://localhost:8080
 
-### Catalog (public)
-GET {{baseUrl}}/api/giftcards
+@aliceEmail = alice@example.com
+@alicePassword = alice-test-password-2026
+@bobEmail = bob@example.com
+@bobPassword = bob-test-password-2026
 
-### Register
+
+# =====================================================================
+# 1. Accounts
+# =====================================================================
+
+### Register Alice (409 if she already exists: that is fine)
 POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
 
 {
-  "email": "alice@example.com",
-  "password": "correct-horse-battery"
+  "email": "{{aliceEmail}}",
+  "password": "{{alicePassword}}"
 }
 
-### Log in
+### Log in as Alice: the access token is reused below
 # @name login
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "alice@example.com",
-  "password": "correct-horse-battery"
+  "email": "{{aliceEmail}}",
+  "password": "{{alicePassword}}"
 }
 
-### My profile
-GET {{baseUrl}}/api/me
-Authorization: Bearer {{login.response.body.$.accessToken}}
-
-### Buy a gift card
-# @name createOrder
-POST {{baseUrl}}/api/orders
-Authorization: Bearer {{login.response.body.$.accessToken}}
+### Wrong password: 401, same message as for an unknown email
+POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
 {
-  "giftCardId": 2
+  "email": "{{aliceEmail}}",
+  "password": "not-the-right-password"
 }
 
-### Read the order just created
-GET {{baseUrl}}/api/orders/{{createOrder.response.body.$.id}}
-Authorization: Bearer {{login.response.body.$.accessToken}}
+### Who am I?
+GET {{baseUrl}}/api/me
+Authorization: Bearer {{login.response.body.accessToken}}
+
+
+# =====================================================================
+# 2. Catalog (public)
+# =====================================================================
+
+### All gift cards
+GET {{baseUrl}}/api/giftcards
+
+### One gift card
+GET {{baseUrl}}/api/giftcards/1
+
+### Unknown gift card: 404
+GET {{baseUrl}}/api/giftcards/999999
+
+
+# =====================================================================
+# 3. Orders (free purchase: will be removed once Stripe payment is live)
+# =====================================================================
+
+### Buy a gift card without payment: the code is reused below
+# @name createOrder
+POST {{baseUrl}}/api/orders
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "giftCardId": 1
+}
 
 ### My orders
 GET {{baseUrl}}/api/orders
-Authorization: Bearer {{login.response.body.$.accessToken}}
+Authorization: Bearer {{login.response.body.accessToken}}
 
-# ---------- Second user: access control checks ----------
+### One of my orders
+GET {{baseUrl}}/api/orders/{{createOrder.response.body.id}}
+Authorization: Bearer {{login.response.body.accessToken}}
 
-### Register Bob
+### Without a token: 401
+GET {{baseUrl}}/api/orders
+
+
+# =====================================================================
+# 4. Gift codes (rate limited: 10 attempts per minute per user)
+# =====================================================================
+
+### Balance of the code just bought
+POST {{baseUrl}}/api/gift-codes/balance
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "code": "{{createOrder.response.body.code}}"
+}
+
+### Spend part of it
+POST {{baseUrl}}/api/gift-codes/redeem
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "code": "{{createOrder.response.body.code}}",
+  "amount": 5.50
+}
+
+### Spend more than the balance: 409
+POST {{baseUrl}}/api/gift-codes/redeem
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "code": "{{createOrder.response.body.code}}",
+  "amount": 1000.00
+}
+
+### Unknown code: 404 (no hint whether the code exists)
+POST {{baseUrl}}/api/gift-codes/balance
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "code": "NOT-A-REAL-CODE"
+}
+
+
+# =====================================================================
+# 5. Access control: Bob cannot see Alice's orders
+# =====================================================================
+
+### Register Bob (409 if he already exists)
 POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
 
 {
-  "email": "bob@example.com",
-  "password": "another-long-password"
+  "email": "{{bobEmail}}",
+  "password": "{{bobPassword}}"
 }
 
 ### Log in as Bob
@@ -64,36 +153,48 @@ POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "bob@example.com",
-  "password": "another-long-password"
+  "email": "{{bobEmail}}",
+  "password": "{{bobPassword}}"
 }
 
-### Bob tries to read Alice's order (expected: 404)
-GET {{baseUrl}}/api/orders/{{createOrder.response.body.$.id}}
-Authorization: Bearer {{loginBob.response.body.$.accessToken}}
+### Bob asks for Alice's order: 404, not 403 (no hint that it exists)
+GET {{baseUrl}}/api/orders/{{createOrder.response.body.id}}
+Authorization: Bearer {{loginBob.response.body.accessToken}}
 
-### Bob's orders (expected: empty list)
+### Bob's orders: Alice's are not there
 GET {{baseUrl}}/api/orders
-Authorization: Bearer {{loginBob.response.body.$.accessToken}}
+Authorization: Bearer {{loginBob.response.body.accessToken}}
 
-### Export my data (GDPR)
-GET {{baseUrl}}/api/me/data
-Authorization: Bearer {{login.response.body.$.accessToken}}
 
-DELETE /api/me
-Authorization: Bearer eyJ...
-Content-Type: application/json
+# =====================================================================
+# 6. Session: refresh and logout (the refresh token is an HttpOnly cookie)
+# =====================================================================
 
-{"password": "correct-horse-battery"}
-# ---------- GDPR: account deletion (throwaway account) ----------
+### New access token from the refresh cookie set at login
+POST {{baseUrl}}/api/auth/refresh
 
-### Register Carol
+### Log out: the refresh token family is revoked, the cookie cleared
+POST {{baseUrl}}/api/auth/logout
+
+### Refresh after logout: 401
+POST {{baseUrl}}/api/auth/refresh
+
+
+# =====================================================================
+# 7. GDPR: export and erasure (with a throwaway account)
+# =====================================================================
+
+@carolEmail = carol-{{$timestamp}}@example.com
+@carolPassword = carol-test-password-2026
+
+### Register a throwaway account (new email each time)
+# @name registerCarol
 POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
 
 {
-  "email": "carol@example.com",
-  "password": "carol-long-password"
+  "email": "{{carolEmail}}",
+  "password": "{{carolPassword}}"
 }
 
 ### Log in as Carol
@@ -102,33 +203,81 @@ POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "carol@example.com",
-  "password": "carol-long-password"
+  "email": "{{registerCarol.response.body.email}}",
+  "password": "{{carolPassword}}"
 }
 
-### Carol buys a gift card
-POST {{baseUrl}}/api/orders
-Authorization: Bearer {{loginCarol.response.body.$.accessToken}}
-Content-Type: application/json
+### Export all my data (right of access and portability)
+GET {{baseUrl}}/api/me/data
+Authorization: Bearer {{loginCarol.response.body.accessToken}}
 
-{
-  "giftCardId": 3
-}
-
-### Delete Carol's account with a wrong password (expected: 403)
+### Delete my account with a wrong password: 403, nothing deleted
 DELETE {{baseUrl}}/api/me
-Authorization: Bearer {{loginCarol.response.body.$.accessToken}}
+Authorization: Bearer {{loginCarol.response.body.accessToken}}
 Content-Type: application/json
 
 {
-  "password": "wrong-password-123"
+  "password": "not-the-right-password"
 }
 
-### Delete Carol's account (expected: 204)
+### Delete my account (right to erasure): 204
 DELETE {{baseUrl}}/api/me
-Authorization: Bearer {{loginCarol.response.body.$.accessToken}}
+Authorization: Bearer {{loginCarol.response.body.accessToken}}
 Content-Type: application/json
 
 {
-  "password": "carol-long-password"
+  "password": "{{carolPassword}}"
+}
+
+### The token of a deleted account is refused: 401
+GET {{baseUrl}}/api/me
+Authorization: Bearer {{loginCarol.response.body.accessToken}}
+
+
+# =====================================================================
+# 8. Stripe checkout (sandbox)
+# Same Idempotency-Key = same payment page.
+# Change the key (any new UUID) to start a new purchase.
+# =====================================================================
+
+@checkoutKey = 3f6c2a5e-1b7d-4c8e-9a10-2b3c4d5e6f70
+
+### Start a checkout: run it twice, same checkoutId and checkoutUrl
+# Open checkoutUrl in the browser and pay with 4242 4242 4242 4242
+POST {{baseUrl}}/api/checkouts
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+Idempotency-Key: {{checkoutKey}}
+
+{
+  "giftCardId": 1
+}
+
+### Same key, another gift card: 422
+POST {{baseUrl}}/api/checkouts
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+Idempotency-Key: {{checkoutKey}}
+
+{
+  "giftCardId": 2
+}
+
+### No Idempotency-Key: 400
+POST {{baseUrl}}/api/checkouts
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "giftCardId": 1
+}
+
+### Unknown gift card with a new key: 404
+POST {{baseUrl}}/api/checkouts
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{
+  "giftCardId": 999999
 }
