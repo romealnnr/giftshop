@@ -124,6 +124,11 @@
 			<artifactId>stripe-java</artifactId>
 			<version>33.3.0</version>
 		</dependency>
+				<!-- Read Stripe webhook payloads (also used internally by stripe-java) -->
+		<dependency>
+			<groupId>com.google.code.gson</groupId>
+			<artifactId>gson</artifactId>
+		</dependency>
 	</dependencies>
 
 	<build>

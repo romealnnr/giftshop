@@ -1,11 +1,13 @@
 package com.giftshop.backend.checkout;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
@@ -47,6 +49,16 @@ public class CheckoutRepository {
     }
 
     /**
+     * Reads and locks a checkout until the end of the current transaction.
+     * MANDATORY: a lock outside a transaction would be released immediately,
+     * which would make it useless. Calling this without a transaction fails.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Checkout> findByIdForUpdate(UUID id) {
+        return jpaRepository.findByIdForUpdate(id).map(CheckoutEntity::toCheckout);
+    }
+
+    /**
      * Records the Stripe session of a checkout.
      *
      * @return false if the checkout already has a session (it is never overwritten)
@@ -54,6 +66,19 @@ public class CheckoutRepository {
     @Transactional
     public boolean attachStripeSession(UUID checkoutId, String sessionId, String checkoutUrl) {
         return jpaRepository.attachStripeSession(checkoutId, sessionId, checkoutUrl) == 1;
+    }
+
+    /** @return false if the checkout was not PENDING */
+    @Transactional
+    public boolean markCompleted(UUID checkoutId, UUID orderId, Instant completedAt) {
+        return jpaRepository.markCompleted(checkoutId, orderId, completedAt,
+            CheckoutStatus.PENDING, CheckoutStatus.COMPLETED) == 1;
+    }
+
+    /** @return false if the checkout was not PENDING */
+    @Transactional
+    public boolean markExpired(UUID checkoutId) {
+        return jpaRepository.markExpired(checkoutId, CheckoutStatus.PENDING, CheckoutStatus.EXPIRED) == 1;
     }
 
     private static boolean isViolationOf(DataIntegrityViolationException e, String constraintName) {
