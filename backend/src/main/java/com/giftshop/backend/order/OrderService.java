@@ -1,10 +1,13 @@
 package com.giftshop.backend.order;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.giftshop.backend.giftcard.GiftCard;
 import com.giftshop.backend.giftcard.GiftCardService;
@@ -101,6 +104,34 @@ public class OrderService {
         }
 
         throw new GiftCodeGenerationException(MAX_CODE_ATTEMPTS);
+    }
+
+    /**
+     * Creates the gift card of a paid checkout, inside the caller's transaction,
+     * so that it is created together with the checkout completion, or not at all.
+     *
+     * <p>A single code attempt: a duplicate code aborts the PostgreSQL transaction,
+     * so retrying here would be useless. The exception goes up to the caller,
+     * which retries the whole transaction with a new code (see {@link #create}).
+     *
+     * <p>The buyer's account is not checked: the payment is done, the card is owed.
+     *
+     * @param paidAmount the price actually paid, frozen in the checkout (not the current price)
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Order createForPaidCheckout(UUID userId, Long giftCardId, BigDecimal paidAmount) {
+        GiftCard giftCard = giftCardService.getById(giftCardId);
+        Order order = new Order(
+            UUID.randomUUID(),
+            userId,
+            giftCard.id(),
+            giftCard.name(),
+            paidAmount,
+            codeGenerator.generate(),
+            Instant.now()
+        );
+        orderRepository.save(order);
+        return order;
     }
 
     /**

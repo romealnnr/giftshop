@@ -39,6 +39,15 @@ public class OrderRepository {
         }
     }
 
+    /**
+     * Saves the order inside the caller's transaction. A duplicate code is NOT
+     * caught here: the exception must reach the caller, so that the whole
+     * transaction is rolled back and retried with a new code.
+     */
+    public void save(Order order) {
+        jpaRepository.saveAndFlush(OrderEntity.from(order));
+    }
+
     public Optional<Order> findByIdForUser(UUID id, UUID userId) {
         return jpaRepository.findByIdAndUserId(id, userId)
             .map(OrderEntity::toOrder);
