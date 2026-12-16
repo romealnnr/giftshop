@@ -26,6 +26,9 @@ class OrderOwnershipIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private OrderService orderService;
+
     /** Registers a new user, logs in and returns their access token. */
     private String newLoggedInUser() throws Exception {
         String credentials = """
@@ -46,20 +49,22 @@ class OrderOwnershipIntegrationTest {
         return "Bearer " + JsonPath.read(loginResponse, "$.accessToken");
     }
 
+    /** The id of the user behind an access token, read like the frontend does. */
+    private UUID userIdOf(String bearerToken) throws Exception {
+        String me = mockMvc.perform(get("/api/me").header("Authorization", bearerToken))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(me, "$.id"));
+    }
+
     @Test
     void usersCanOnlySeeTheirOwnOrders() throws Exception {
         String alice = newLoggedInUser();
         String bob = newLoggedInUser();
 
-        // Alice buys a gift card
-        String orderUrl = mockMvc.perform(post("/api/orders")
-                .header("Authorization", alice)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                    {"giftCardId": 2}
-                    """))
-            .andExpect(status().isCreated())
-            .andReturn().getResponse().getHeader("Location");
+        // Alice owns a gift card (created directly: purchases now go through Stripe)
+        Order order = orderService.create(2L, userIdOf(alice));
+        String orderUrl = "/api/orders/" + order.id();
 
         // Alice can read her order
         mockMvc.perform(get(orderUrl).header("Authorization", alice))

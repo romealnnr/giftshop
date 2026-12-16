@@ -37,6 +37,11 @@ public class OrderService {
      * Creates an order of the given gift card for the given user, and assigns it
      * a unique gift code.
      *
+     * <p><b>Not exposed over HTTP.</b> Customers buy through a Stripe checkout
+     * (POST /api/checkouts, then the signed webhook, see {@link #createForPaidCheckout}).
+     * Kept for internal issuance without payment (e.g. promotional or support cards),
+     * to be exposed only to administrators.
+     *
      * <p>The buyer's account is checked first: an access token stays valid for a
      * few minutes after the account is deleted or disabled.
      *

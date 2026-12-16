@@ -55,6 +55,13 @@ public class CheckoutService {
         return openPaymentSession(checkout, giftCard.name());
     }
 
+    /** The status of one of the user's checkouts, polled by the success page. */
+    public CheckoutStatusResponse getStatus(UUID checkoutId, UUID userId) {
+        return repository.findByIdForUser(checkoutId, userId)
+            .map(CheckoutStatusResponse::from)
+            .orElseThrow(CheckoutNotFoundException::new);
+    }
+
     private CheckoutStarted resume(Checkout checkout, Long giftCardId) {
         if (!checkout.giftCardId().equals(giftCardId)) {
             throw new IdempotencyKeyReusedException();

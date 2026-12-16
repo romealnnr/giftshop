@@ -108,6 +108,16 @@ class CheckoutRepositoryIntegrationTest {
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void findByIdForUser_hidesOtherUsersCheckouts() {
+        UUID owner = newUser();
+        Checkout checkout = Checkout.newPending(owner, giftCardService.getById(1L), UUID.randomUUID(), Instant.now());
+        repository.saveIfIdempotencyKeyIsNew(checkout);
+
+        assertThat(repository.findByIdForUser(checkout.id(), owner)).isPresent();
+        assertThat(repository.findByIdForUser(checkout.id(), newUser())).isEmpty();
+    }
+
     /** A unique user per test: integration tests share the database. */
     private UUID newUser() {
         return userService.register("checkout-" + UUID.randomUUID() + "@example.com", "correct horse battery staple").id();

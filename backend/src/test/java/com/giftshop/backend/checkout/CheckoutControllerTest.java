@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -132,5 +133,39 @@ class CheckoutControllerTest {
                 .content("{\"giftCardId\": 1}"))
             .andExpect(status().isBadGateway())
             .andExpect(jsonPath("$.detail").value("The payment provider is unavailable, please try again"));
+    }
+
+    @Test
+    void getStatus_returnsTheOwnersCheckout() throws Exception {
+        UUID checkoutId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        when(checkoutService.getStatus(checkoutId, userId))
+            .thenReturn(new CheckoutStatusResponse(checkoutId, CheckoutStatus.COMPLETED, orderId));
+
+        mockMvc.perform(get("/api/checkouts/" + checkoutId)
+                .with(jwt().jwt(token -> token.subject(userId.toString()))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.orderId").value(orderId.toString()))
+            .andExpect(jsonPath("$.amount").doesNotExist())
+            .andExpect(jsonPath("$.checkoutUrl").doesNotExist());
+    }
+
+    @Test
+    void getStatus_returns404_forAnotherUsersCheckout() throws Exception {
+        UUID checkoutId = UUID.randomUUID();
+        when(checkoutService.getStatus(checkoutId, userId)).thenThrow(new CheckoutNotFoundException());
+
+        mockMvc.perform(get("/api/checkouts/" + checkoutId)
+                .with(jwt().jwt(token -> token.subject(userId.toString()))))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void getStatus_returns401_withoutToken() throws Exception {
+        mockMvc.perform(get("/api/checkouts/" + UUID.randomUUID()))
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(checkoutService);
     }
 }
