@@ -66,25 +66,16 @@ GET {{baseUrl}}/api/giftcards/999999
 
 
 # =====================================================================
-# 3. Orders (free purchase: will be removed once Stripe payment is live)
+# 3. Orders (read only: buy a gift card first with a Stripe checkout, section 8)
 # =====================================================================
 
-### Buy a gift card without payment: the code is reused below
-# @name createOrder
-POST {{baseUrl}}/api/orders
-Authorization: Bearer {{login.response.body.accessToken}}
-Content-Type: application/json
-
-{
-  "giftCardId": 1
-}
-
-### My orders
+### My orders (the first one is reused below)
+# @name myOrders
 GET {{baseUrl}}/api/orders
 Authorization: Bearer {{login.response.body.accessToken}}
 
 ### One of my orders
-GET {{baseUrl}}/api/orders/{{createOrder.response.body.id}}
+GET {{baseUrl}}/api/orders/{{myOrders.response.body.$[0].id}}
 Authorization: Bearer {{login.response.body.accessToken}}
 
 ### Without a token: 401
@@ -101,7 +92,7 @@ Authorization: Bearer {{login.response.body.accessToken}}
 Content-Type: application/json
 
 {
-  "code": "{{createOrder.response.body.code}}"
+  "code": "{{myOrders.response.body.$[0].code}}"
 }
 
 ### Spend part of it
@@ -110,7 +101,7 @@ Authorization: Bearer {{login.response.body.accessToken}}
 Content-Type: application/json
 
 {
-  "code": "{{createOrder.response.body.code}}",
+  "code": "{{myOrders.response.body.$[0].code}}",
   "amount": 5.50
 }
 
@@ -120,7 +111,7 @@ Authorization: Bearer {{login.response.body.accessToken}}
 Content-Type: application/json
 
 {
-  "code": "{{createOrder.response.body.code}}",
+  "code": "{{myOrders.response.body.$[0].code}}",
   "amount": 1000.00
 }
 
@@ -158,7 +149,7 @@ Content-Type: application/json
 }
 
 ### Bob asks for Alice's order: 404, not 403 (no hint that it exists)
-GET {{baseUrl}}/api/orders/{{createOrder.response.body.id}}
+GET {{baseUrl}}/api/orders/{{myOrders.response.body.$[0].id}}
 Authorization: Bearer {{loginBob.response.body.accessToken}}
 
 ### Bob's orders: Alice's are not there
@@ -243,6 +234,7 @@ Authorization: Bearer {{loginCarol.response.body.accessToken}}
 @checkoutKey = 3f6c2a5e-1b7d-4c8e-9a10-2b3c4d5e6f70
 
 ### Start a checkout: run it twice, same checkoutId and checkoutUrl
+# @name startCheckout
 # Open checkoutUrl in the browser and pay with 4242 4242 4242 4242
 POST {{baseUrl}}/api/checkouts
 Authorization: Bearer {{login.response.body.accessToken}}
@@ -281,3 +273,17 @@ Idempotency-Key: {{$guid}}
 {
   "giftCardId": 999999
 }
+
+### Status of the checkout: PENDING, then COMPLETED once the webhook is received
+GET {{baseUrl}}/api/checkouts/{{startCheckout.response.body.checkoutId}}
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### The free purchase route is gone: 405 Method Not Allowed
+POST {{baseUrl}}/api/orders
+Authorization: Bearer {{login.response.body.accessToken}}
+Content-Type: application/json
+
+{
+  "giftCardId": 1
+}
+

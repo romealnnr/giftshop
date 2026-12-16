@@ -2,6 +2,8 @@ import { BrowserRouter, Route, Routes } from 'react-router'
 import { AuthProvider } from './auth/AuthProvider'
 import { RequireAuth } from './auth/RequireAuth'
 import { Header } from './components/Header'
+import { CheckoutCancelPage } from './pages/CheckoutCancelPage'
+import { CheckoutSuccessPage } from './pages/CheckoutSuccessPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { LoginPage } from './pages/LoginPage'
 import { MyCardsPage } from './pages/MyCardsPage'
@@ -47,6 +49,15 @@ function App() {
               }
             />
             <Route path="/account-deleted" element={<AccountDeletedPage />} />
+            <Route
+              path="/checkout/success"
+              element={
+                <RequireAuth>
+                  <CheckoutSuccessPage />
+                </RequireAuth>
+              }
+            />
+            <Route path="/checkout/cancel" element={<CheckoutCancelPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </main>
