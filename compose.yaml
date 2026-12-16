@@ -73,6 +73,8 @@ services:
       # Trust X-Forwarded-For from nginx (private network addresses only), so the
       # login rate limiter counts attempts per client, not for the whole site
       SERVER_FORWARDHEADERSSTRATEGY: native
+      # Where Stripe sends the buyer back after paying
+      APP_PUBLIC_URL: http://localhost:${FRONTEND_PORT:-3000}
     secrets:
       - jwt-private-key
       - jwt-public-key
