@@ -53,7 +53,7 @@ class StripePaymentGatewayTest {
         SessionCreateParams params = gateway.buildParams(checkout, "Carte Cinéma");
 
         assertThat(params.getSuccessUrl())
-            .isEqualTo("https://shop.example/checkout/success?session_id={CHECKOUT_SESSION_ID}");
+            .isEqualTo("https://shop.example/checkout/success?checkout_id=" + checkout.id());
         assertThat(params.getCancelUrl()).isEqualTo("https://shop.example/checkout/cancel");
     }
 

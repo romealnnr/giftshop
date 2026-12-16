@@ -2,6 +2,7 @@ package com.giftshop.backend.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -17,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.giftshop.backend.TestcontainersConfiguration;
+import com.giftshop.backend.order.OrderService;
 import com.jayway.jsonpath.JsonPath;
 
 @SpringBootTest
@@ -30,13 +32,24 @@ class AccountDeletionIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private OrderService orderService;
+
+    /** The id of the user behind an access token, read like the frontend does. */
+    private UUID userIdOf(String bearerToken) throws Exception {
+        String me = mockMvc.perform(get("/api/me").header("Authorization", bearerToken))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(me, "$.id"));
+    }
+
     @Test
     void deletingAnAccount_anonymizesOrders_andMakesTheTokenUseless() throws Exception {
         String credentials = """
             {"email": "gdpr-%s@example.com", "password": "correct-horse-battery"}
             """.formatted(UUID.randomUUID());
 
-        // Register, log in, buy a gift card
+        // Register, log in, own a gift card
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(credentials))
@@ -49,15 +62,8 @@ class AccountDeletionIntegrationTest {
             .andReturn().getResponse().getContentAsString();
         String token = "Bearer " + JsonPath.read(loginResponse, "$.accessToken");
 
-        String orderUrl = mockMvc.perform(post("/api/orders")
-                .header("Authorization", token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                    {"giftCardId": 2}
-                    """))
-            .andExpect(status().isCreated())
-            .andReturn().getResponse().getHeader("Location");
-        UUID orderId = UUID.fromString(orderUrl.substring(orderUrl.lastIndexOf('/') + 1));
+        // A gift card for this account (created directly: purchases now go through Stripe)
+        UUID orderId = orderService.create(2L, userIdOf(token)).id();
 
         // A wrong password does not delete anything
         mockMvc.perform(delete("/api/me")

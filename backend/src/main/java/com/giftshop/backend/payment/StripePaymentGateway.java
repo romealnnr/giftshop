@@ -60,8 +60,8 @@ public class StripePaymentGateway implements PaymentGateway {
             // Links the Stripe session back to our checkout, for the webhook
             .setClientReferenceId(checkout.id().toString())
             .putMetadata("checkout_id", checkout.id().toString())
-            // {CHECKOUT_SESSION_ID} is replaced by Stripe itself
-            .setSuccessUrl(publicUrl + "/checkout/success?session_id={CHECKOUT_SESSION_ID}")
+            // Our checkout id: the success page polls its status (owner only)
+            .setSuccessUrl(publicUrl + "/checkout/success?checkout_id=" + checkout.id())
             .setCancelUrl(publicUrl + "/checkout/cancel")
             // From the creation time, not "now": identical on every retry
             .setExpiresAt(checkout.createdAt().plus(properties.sessionTtl()).getEpochSecond())

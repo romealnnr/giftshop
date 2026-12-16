@@ -16,6 +16,8 @@ interface CheckoutJpaRepository extends JpaRepository<CheckoutEntity, UUID> {
 
     Optional<CheckoutEntity> findByUserIdAndIdempotencyKey(UUID userId, UUID idempotencyKey);
 
+    Optional<CheckoutEntity> findByIdAndUserId(UUID id, UUID userId);
+
     /**
      * SELECT ... FOR UPDATE: a second transaction asking for the same checkout
      * waits until the first one commits, then sees its result.

@@ -5,6 +5,8 @@ import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -44,5 +46,14 @@ public class CheckoutController {
         // Each new checkout calls Stripe: limit how fast one user can create them
         rateLimiter.check("checkout", userId.toString(), CHECKOUTS_PER_MINUTE, Duration.ofMinutes(1));
         return checkoutService.start(userId, request.giftCardId(), idempotencyKey);
+    }
+
+    /**
+     * Polled by the success page until the webhook has created the gift card.
+     * Only the owner can read a checkout (404 for anyone else).
+     */
+    @GetMapping("/{id}")
+    public CheckoutStatusResponse getStatus(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return checkoutService.getStatus(id, UUID.fromString(jwt.getSubject()));
     }
 }

@@ -49,6 +49,14 @@ public class CheckoutRepository {
     }
 
     /**
+     * A checkout of this user. Another user's checkout is reported as absent:
+     * the owner filter is in the SQL query, not checked afterwards in Java.
+     */
+    public Optional<Checkout> findByIdForUser(UUID id, UUID userId) {
+        return jpaRepository.findByIdAndUserId(id, userId).map(CheckoutEntity::toCheckout);
+    }
+
+    /**
      * Reads and locks a checkout until the end of the current transaction.
      * MANDATORY: a lock outside a transaction would be released immediately,
      * which would make it useless. Calling this without a transaction fails.

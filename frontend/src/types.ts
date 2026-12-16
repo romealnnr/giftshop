@@ -46,3 +46,18 @@ export interface RedemptionResult {
   redeemedAmount: number
   remainingBalance: number
 }
+
+/** Returned by POST /api/checkouts. */
+export interface CheckoutStarted {
+  checkoutId: string
+  checkoutUrl: string
+}
+
+export type CheckoutStatus = 'PENDING' | 'COMPLETED' | 'EXPIRED'
+
+/** Returned by GET /api/checkouts/{id}: only what the success page needs. */
+export interface CheckoutStatusResponse {
+  checkoutId: string
+  status: CheckoutStatus
+  orderId: string | null
+}
