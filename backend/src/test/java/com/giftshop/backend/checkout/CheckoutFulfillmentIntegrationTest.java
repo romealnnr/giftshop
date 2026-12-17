@@ -1,6 +1,10 @@
 package com.giftshop.backend.checkout;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -15,9 +19,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.giftshop.backend.TestcontainersConfiguration;
 import com.giftshop.backend.giftcard.GiftCardService;
+import com.giftshop.backend.notification.PurchaseNotifier;
 import com.giftshop.backend.user.UserService;
 
 @SpringBootTest
@@ -39,6 +45,10 @@ class CheckoutFulfillmentIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    /** No SMTP server in tests: only count the confirmations. */
+    @MockitoBean
+    private PurchaseNotifier purchaseNotifier;
+
     @Test
     void paidCheckout_createsTheGiftCardAndCompletesTheCheckout() {
         Checkout checkout = pendingCheckout("cs_test_" + UUID.randomUUID());
@@ -53,6 +63,7 @@ class CheckoutFulfillmentIntegrationTest {
             "SELECT amount FROM orders WHERE id = ?", java.math.BigDecimal.class, completed.orderId()))
             .isEqualByComparingTo("25.00");
         assertThat(ordersOf(checkout)).isEqualTo(1);
+        verify(purchaseNotifier, times(1)).giftCardPurchased(any());
     }
 
     @Test
@@ -63,6 +74,7 @@ class CheckoutFulfillmentIntegrationTest {
         fulfillment.onPaymentSucceeded(paid(checkout, 2500L));
 
         assertThat(ordersOf(checkout)).isEqualTo(1);
+        verify(purchaseNotifier, times(1)).giftCardPurchased(any());
     }
 
     @Test
@@ -90,6 +102,7 @@ class CheckoutFulfillmentIntegrationTest {
 
         assertThat(ordersOf(checkout)).isEqualTo(1);
         assertThat(reload(checkout).status()).isEqualTo(CheckoutStatus.COMPLETED);
+        verify(purchaseNotifier, times(1)).giftCardPurchased(any());
     }
 
     @Test
@@ -100,6 +113,7 @@ class CheckoutFulfillmentIntegrationTest {
 
         assertThat(reload(checkout).status()).isEqualTo(CheckoutStatus.PENDING);
         assertThat(ordersOf(checkout)).isZero();
+        verify(purchaseNotifier, never()).giftCardPurchased(any());
     }
 
     @Test
