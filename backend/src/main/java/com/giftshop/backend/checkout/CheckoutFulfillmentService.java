@@ -10,7 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.giftshop.backend.notification.PurchaseNotifier;
+import com.giftshop.backend.notification.EmailOutbox;
 import com.giftshop.backend.order.Order;
 import com.giftshop.backend.order.OrderService;
 
@@ -26,9 +26,9 @@ import com.giftshop.backend.order.OrderService;
  * committed together, or not at all, and a gift code collision rolls back the
  * whole attempt before retrying in a fresh transaction.
  *
- * <p>The confirmation email is sent after the commit, never inside the
- * transaction: a rolled back attempt must never announce a gift card, and a slow
- * mail server must not keep a database transaction open.
+ * <p>The confirmation email is recorded in the outbox inside the same
+ * transaction, then sent and retried by the outbox dispatcher: never lost,
+ * never announced for a gift card that was rolled back.
  */
 @Service
 public class CheckoutFulfillmentService {
@@ -40,16 +40,16 @@ public class CheckoutFulfillmentService {
     private final CheckoutRepository checkoutRepository;
     private final OrderService orderService;
     private final TransactionTemplate transactionTemplate;
-    private final PurchaseNotifier purchaseNotifier;
+    private final EmailOutbox emailOutbox;
 
     public CheckoutFulfillmentService(CheckoutRepository checkoutRepository,
                                       OrderService orderService,
                                       TransactionTemplate transactionTemplate,
-                                      PurchaseNotifier purchaseNotifier) {
+                                      EmailOutbox emailOutbox) {
         this.checkoutRepository = checkoutRepository;
         this.orderService = orderService;
         this.transactionTemplate = transactionTemplate;
-        this.purchaseNotifier = purchaseNotifier;
+        this.emailOutbox = emailOutbox;
     }
 
     public void onPaymentSucceeded(PaidCheckout paid) {
@@ -62,8 +62,8 @@ public class CheckoutFulfillmentService {
                 log.warn("Fulfillment of checkout {} failed on attempt {}: retrying", paid.checkoutId(), attempt);
                 continue;
             }
-            // Committed: the gift card really exists now
-            created.ifPresent(purchaseNotifier::giftCardPurchased);
+            // Committed: the gift card and its confirmation email exist together
+            created.ifPresent(order -> log.debug("Checkout {} committed", paid.checkoutId()));
             return;
         }
         // Not caught by the webhook: Stripe gets an error and delivers the event again later
@@ -109,6 +109,8 @@ public class CheckoutFulfillmentService {
 
         Order order = orderService.createForPaidCheckout(checkout.userId(), checkout.giftCardId(), checkout.amount());
         checkoutRepository.markCompleted(checkout.id(), order.id(), Instant.now());
+        // Same transaction: the confirmation is recorded with the gift card, or not at all
+        emailOutbox.purchaseConfirmation(order);
         // The order id only: never the gift code, which is a bearer secret
         log.info("Checkout {} fulfilled: order {} created", checkout.id(), order.id());
         return Optional.of(order);
