@@ -45,7 +45,7 @@ class CheckoutFulfillmentIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    /** No SMTP server in tests: only count the confirmations. */
+    /** Never called here (the dispatcher does not run in tests): no SMTP server needed. */
     @MockitoBean
     private PurchaseNotifier purchaseNotifier;
 
@@ -63,7 +63,7 @@ class CheckoutFulfillmentIntegrationTest {
             "SELECT amount FROM orders WHERE id = ?", java.math.BigDecimal.class, completed.orderId()))
             .isEqualByComparingTo("25.00");
         assertThat(ordersOf(checkout)).isEqualTo(1);
-        verify(purchaseNotifier, times(1)).giftCardPurchased(any());
+        assertThat(outboxEmailsOf(checkout)).isEqualTo(1);
     }
 
     @Test
@@ -74,7 +74,7 @@ class CheckoutFulfillmentIntegrationTest {
         fulfillment.onPaymentSucceeded(paid(checkout, 2500L));
 
         assertThat(ordersOf(checkout)).isEqualTo(1);
-        verify(purchaseNotifier, times(1)).giftCardPurchased(any());
+        assertThat(outboxEmailsOf(checkout)).isEqualTo(1);
     }
 
     @Test
@@ -102,7 +102,7 @@ class CheckoutFulfillmentIntegrationTest {
 
         assertThat(ordersOf(checkout)).isEqualTo(1);
         assertThat(reload(checkout).status()).isEqualTo(CheckoutStatus.COMPLETED);
-        verify(purchaseNotifier, times(1)).giftCardPurchased(any());
+        assertThat(outboxEmailsOf(checkout)).isEqualTo(1);
     }
 
     @Test
@@ -113,7 +113,7 @@ class CheckoutFulfillmentIntegrationTest {
 
         assertThat(reload(checkout).status()).isEqualTo(CheckoutStatus.PENDING);
         assertThat(ordersOf(checkout)).isZero();
-        verify(purchaseNotifier, never()).giftCardPurchased(any());
+        assertThat(outboxEmailsOf(checkout)).isZero();
     }
 
     @Test
@@ -154,6 +154,12 @@ class CheckoutFulfillmentIntegrationTest {
     private Checkout reload(Checkout checkout) {
         return checkoutRepository.findByUserIdAndIdempotencyKey(checkout.userId(), checkout.idempotencyKey())
             .orElseThrow();
+    }
+
+    /** Confirmation emails waiting in the outbox for this checkout's buyer. */
+    private int outboxEmailsOf(Checkout checkout) {
+        return jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM email_outbox WHERE user_id = ?", Integer.class, checkout.userId());
     }
 
     /** Gift cards of this checkout's buyer: each test uses its own user. */
